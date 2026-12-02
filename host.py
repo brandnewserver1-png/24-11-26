@@ -290,6 +290,29 @@ def KbBtn(text, style=None, role=None, _normal=False, **kwargs):
     text = _apply_kb_emoji_override(text, role)
     return _make_styled(types.KeyboardButton, text, style=effective_style, **kwargs)
 
+# 𝐁𝐨𝐥𝐝 ফন্ট — মেইন মেনুর বাটনের লেখা (𝐎𝐮𝐭𝐥𝐨𝐨𝐤 স্টাইল)। শুধু দেখানোর জন্য; ইউজার বাটন চাপলে যে
+# লেখা আসে সেটা আবার সাধারণ লেখায় ফিরিয়ে নেওয়া হয় (নিচে _KB_FANCY_BACK), তাই বাকি সব হ্যান্ডলার আগের মতোই মিলবে।
+_BOLD_TBL = {**{ord("A") + i: 0x1D400 + i for i in range(26)},
+             **{ord("a") + i: 0x1D41A + i for i in range(26)}}
+_KB_FANCY_BACK = {}          # {𝐁𝐨𝐥𝐝 লেখা: আসল সাধারণ লেখা}
+
+def _fancy_bold(text):
+    return str(text).translate(_BOLD_TBL)
+
+def MainKbBtn(text, role=None, **kwargs):
+    """মেইন মেনুর বাটন — লেখাটা Mathematical Bold ফন্টে দেখায়।"""
+    btn = KbBtn(text, role=role, **kwargs)
+    try:
+        plain = btn.text
+        shown = plain      # শুধু ইংরেজি অক্ষর বোল্ড হয়; বাংলা লেখা যেমন আছে তেমনই থাকে
+        fancy = _fancy_bold(shown)
+        if fancy != plain:
+            _KB_FANCY_BACK[fancy] = plain
+            btn.text = fancy
+    except Exception:
+        pass
+    return btn
+
 def _ik(role):
     """Inline বাটনের style — Admin Panel এর সেট করা color (normal হলে None = ডিফল্ট)।
     ব্যবহার: InlineBtn(লেবেল, style=_ik("role"), callback_data=...)"""
@@ -3726,6 +3749,9 @@ OUTLOOK_PROD  = "Outlook"
 # 🔐 Recovery added — Hotmail ও Outlook এর মতোই ফ্লো (Buy Mail → Hotmail & Outlook মেনুর ভিতরে ১ বাই ১ বাটন)
 RECOVERY_HOTMAIL_PROD = "Recovery added Hotmail"
 RECOVERY_OUTLOOK_PROD = "Recovery added Outlook"
+# 🔑 Hotmail can Login / Outlook can Login — নিচে ২ বাই ২ (পাশাপাশি) বাটন, একই ফ্লো
+HOTMAIL_LOGIN_PROD = "Hotmail can Login"
+OUTLOOK_LOGIN_PROD = "Outlook can Login"
 # ⚠️ এই ২টা প্রোডাক্টে কোনো API নেই — শুধু Local Stock (.xlsx আপলোড)।
 
 # ─── Product1 — placeholder shop button, ভবিতে ফিচার/প্রোডাক্ট এ্যাড হবে ───
@@ -6699,6 +6725,19 @@ def get_now_short():
 
 bot = telebot.TeleBot(API_TOKEN, threaded=True, num_threads=32, colorful_logs=False)
 
+# 𝐁𝐨𝐥𝐝 ফন্টের মেইন মেনু বাটন চাপলে যে লেখা আসে সেটা আবার আসল লেখায় ফিরিয়ে দাও (শুধু মেইন মেনুর লেবেল মিললে)
+_orig_process_new_updates = bot.process_new_updates
+def _process_new_updates_unfancy(updates):
+    try:
+        for _u in updates:
+            _m = getattr(_u, "message", None)
+            if _m is not None and getattr(_m, "text", None) in _KB_FANCY_BACK:
+                _m.text = _KB_FANCY_BACK[_m.text]
+    except Exception:
+        pass
+    return _orig_process_new_updates(updates)
+bot.process_new_updates = _process_new_updates_unfancy
+
 # ═══════════════════════════════════════════════════════════
 # 🛡️ TELEBOT WORKER PROTECTION  (বট "নিজে নিজে বন্ধ" হওয়ার মূল কারণ)
 # ═══════════════════════════════════════════════════════════
@@ -8546,6 +8585,12 @@ GMAIL_PLATFORMS = {
     "gm_oxylabs":   {"product": "Gmail Oxylabs",   "name": "Oxylabs",   "emoji": "🔶"},
     "gm_imo":       {"product": "Gmail Imo",       "name": "Imo",       "emoji": "💙"},
     "gm_metaai":    {"product": "Gmail Meta AI",   "name": "Meta AI",   "emoji": "🧠"},
+    "gm_apple":     {"product": "Gmail Apple",     "name": "Apple",     "emoji": "🍎"},
+    "gm_steam":     {"product": "Gmail Steam",     "name": "Steam",     "emoji": "🎮"},
+    "gm_talkatone": {"product": "Gmail Talkatone", "name": "Talkatone", "emoji": "📞"},
+    "gm_aws":       {"product": "Gmail AWS",       "name": "AWS",       "emoji": "☁️"},
+    "gm_audible":   {"product": "Gmail Audible",   "name": "Audible",   "emoji": "🎧"},
+    "gm_other":     {"product": "Gmail Any Other", "name": "Any Other", "emoji": "📥"},
 }
 # প্রথম ৫টার বাইরে যেগুলো পরে যোগ হয়েছে — পুরোনো DB তেও একবার product বানাতে (gmail_products_init_v2)
 GMAIL_NEW_PLATFORM_KEYS = ["gm_amazon", "gm_whatsapp", "gm_twitter", "gm_discord", "gm_microsoft", "gm_pinterest",
@@ -8563,6 +8608,9 @@ GMAIL_NEW_PLATFORM_KEYS_V6 = ["gm_oxylabs"]
 GMAIL_NEW_PLATFORM_KEYS_V7 = ["gm_imo"]
 # v8 — Meta AI (পুরোনো DB তে একবার product বানাতে — gmail_products_init_v8)
 GMAIL_NEW_PLATFORM_KEYS_V8 = ["gm_metaai"]
+# v9 — Apple, Steam, Talkatone, AWS, Audible, Any Other (gmail_products_init_v9)
+GMAIL_NEW_PLATFORM_KEYS_V9 = ["gm_apple", "gm_steam", "gm_talkatone", "gm_aws", "gm_audible", "gm_other"]
+GMAIL_OTHER_KEY = "gm_other"     # 📥 Any Other — তালিকার বাইরের যেকোনো সার্ভিসের কোড/ইনবক্স মেইল
 GMAIL_PRODUCT_TO_KEY = {m["product"]: k for k, m in GMAIL_PLATFORMS.items()}
 OTP_PAGE_PATH = "/otp"
 
@@ -8600,6 +8648,12 @@ GMAIL_SENDERS = {          # প্ল্যাটফর্ম -> প্রে�
     "gm_oxylabs": ["oxylabs.io"],                 # Oxylabs — oxylabs.io ও তার সাবডোমেইন (mail.oxylabs.io ইত্যাদি)
     "gm_imo": ["imo.im"],                         # Imo — imo.im ও তার সাবডোমেইন (mail.imo.im ইত্যাদি)
     "gm_metaai": ["auth.meta.com", "meta.com"],   # Meta AI — auth.meta.com (meta.com ও তার সাবডোমেইন)
+    "gm_apple": ["apple.com"],                    # Apple — apple.com ও সাবডোমেইন (id.apple.com ইত্যাদি)
+    "gm_steam": ["steampowered.com", "steamcommunity.com"],
+    "gm_talkatone": ["talkatone"],                # ডোমেইনের ভেতরে "talkatone" থাকলেই মিলবে
+    "gm_aws": ["signin.aws", "amazonaws.com", "aws.amazon.com", "aws.com"],
+    "gm_audible": ["audible"],                    # audible.com / audible.co.uk ইত্যাদি
+    "gm_other": [],                               # 📥 Any Other — উপরের সব সার্ভিসের প্রেরক বাদে বাকি সবকিছু (বিশেষ হ্যান্ডলিং)
 }
 
 GMAIL_BOXES = ["INBOX", "[Gmail]/Spam"]
@@ -8628,6 +8682,12 @@ _GM_CODE_RE = {            # প্ল্যাটফর্ম -> কোডে�
     "gm_oxylabs": r"(?<![\d.])(\d{4,8})(?![\d.])",
     "gm_imo": r"(?<![\d.])(\d{4,8})(?![\d.])",
     "gm_metaai": r"(?<![\d.])(\d{5,8})(?![\d.])",
+    "gm_apple": r"(?<![\d.])(\d{6})(?![\d.])",
+    # Steam Guard কোড ৫ অক্ষরের (অক্ষর+সংখ্যা মেশানো, যেমন K7B3J)
+    "gm_steam": r"(?<![A-Za-z0-9])((?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z0-9]{5})(?![A-Za-z0-9])",
+    "gm_talkatone": r"(?<![\d.])(\d{4,8})(?![\d.])",
+    "gm_aws": r"(?<![\d.])(\d{6})(?![\d.])",
+    "gm_audible": r"(?<![\d.])(\d{6})(?![\d.])",
 }
 
 def _gm_decode(v):
@@ -8681,6 +8741,16 @@ def _gm_sender_ok(platform_key, msg):
         if "@" not in addr:
             return False
         dom = addr.rsplit("@", 1)[1]
+        if platform_key == GMAIL_OTHER_KEY:
+            # 📥 Any Other — যেকোনো প্রেরক চলবে, শুধু তালিকার অন্য সার্ভিসগুলোর প্রেরক বাদ
+            for _k, _ds in GMAIL_SENDERS.items():
+                if _k == GMAIL_OTHER_KEY:
+                    continue
+                for d in _ds:
+                    d = d.lstrip("@").lower()
+                    if ("." not in d and d in dom) or dom == d or dom.endswith("." + d):
+                        return False
+            return True
         for d in GMAIL_SENDERS.get(platform_key, []):
             d = d.lstrip("@").lower()
             if "." not in d:                       # যেমন "locanto" — ডোমেইনের ভেতরে থাকলেই চলবে
@@ -8719,7 +8789,8 @@ def gmail_fetch_many(address, app_password, platform_key, limit=GM_SCAN_LAST):
     """list — ওই platform_key এর প্রেরকের সর্বশেষ `limit` টা email (নতুন -> পুরোনো)।
     লগইন/নেটওয়ার্ক সমস্যায় Exception ছোড়ে।"""
     domains = GMAIL_SENDERS.get(platform_key) or []
-    if not domains:
+    _is_other = (platform_key == GMAIL_OTHER_KEY)
+    if not domains and not _is_other:
         raise ValueError("platform unknown")
     try:
         M = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=25)
@@ -8733,9 +8804,18 @@ def gmail_fetch_many(address, app_password, platform_key, limit=GM_SCAN_LAST):
                 st, _ = M.select(f'"{box}"', readonly=True)
                 if st != "OK":
                     continue
-                st, data = M.uid("SEARCH", None, *_gm_search_criteria(domains))
-                uids = (data[0] or b"").split() if st == "OK" else []
-                for uid_ in uids[-limit:]:
+                if _is_other:
+                    st, data = M.uid("SEARCH", None, "ALL")      # 📥 Any Other — সব মেইল, পরে ফিল্টার
+                    uids = (data[0] or b"").split() if st == "OK" else []
+                    uids = uids[-(limit * 6):]                   # সর্বশেষ কয়েকটা স্ক্যান করো
+                else:
+                    st, data = M.uid("SEARCH", None, *_gm_search_criteria(domains))
+                    uids = (data[0] or b"").split() if st == "OK" else []
+                    uids = uids[-limit:]
+                _kept = 0
+                for uid_ in (reversed(uids) if _is_other else uids):
+                    if _is_other and _kept >= limit:
+                        break
                     st, fetched = M.uid("FETCH", uid_, "(RFC822)")
                     raw = next((x[1] for x in (fetched or []) if isinstance(x, tuple)), None)
                     if raw:
@@ -8743,6 +8823,7 @@ def gmail_fetch_many(address, app_password, platform_key, limit=GM_SCAN_LAST):
                         if not _gm_sender_ok(platform_key, _m):
                             continue                  # 🔒 অন্য সার্ভিসের/ভুয়া প্রেরকের মেইল — দেখানো হবে না
                         found.append(_gm_parse(_m, box, platform_key))
+                        _kept += 1
             except imaplib.IMAP4.error:
                 continue
     finally:
@@ -8808,29 +8889,104 @@ def _gm_inbox_url(tok):
     return f"{base}{OTP_PAGE_PATH}/{tok}" if base.startswith("https://") else ""
 
 
+GM_MENU_PAGE_SIZE = 20     # Gmail API মেনুতে প্রতি পেজে সার্ভিস বাটন
+
+
+_gm_sales_cache = {"t": 0.0, "d": {}}
+
+
+def _gm_sales_counts():
+    """সব ইউজারের মোট বিক্রি — প্ল্যাটফর্ম অনুযায়ী {key: কতগুলো মেইল বিক্রি হয়েছে}।
+    প্রতিবার DB না ঘেঁটে ৩ মিনিট cache করা হয়।"""
+    now = _gm_time.time()
+    if now - _gm_sales_cache["t"] < 180 and _gm_sales_cache["d"]:
+        return _gm_sales_cache["d"]
+    keys = list(GMAIL_PLATFORMS.keys())
+
+    def _cnt(k):
+        try:
+            d = _mysql_get_key(f"gm_sold:{k}")
+            return len(d) if isinstance(d, dict) else 0
+        except Exception:
+            return _gm_sales_cache["d"].get(k, 0)
+    try:
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            res = dict(zip(keys, ex.map(_cnt, keys)))
+    except Exception as e:
+        logging.error(f"gm sales counts error: {e}")
+        return _gm_sales_cache["d"]
+    _gm_sales_cache["d"] = res
+    _gm_sales_cache["t"] = now
+    return res
+
+
+def _gm_menu_order(uid, db):
+    """বাটনের ক্রম (সব ইউজারের জন্য একই): ১) 📥 Any Other সবসময় প্রথমে (ফিক্সড)
+    ২) যে সার্ভিস সবচেয়ে বেশি বিক্রি হয়েছে সেটা আগে — বিক্রি সমান হলে ডিফল্ট ক্রম।"""
+    keys = [k for k, m in GMAIL_PLATFORMS.items() if m["product"] in db.get("products", {})]
+    sales = _gm_sales_counts()
+    top = [GMAIL_OTHER_KEY] if GMAIL_OTHER_KEY in keys else []
+    rest = [k for k in keys if k not in top]
+    rest.sort(key=lambda k: -sales.get(k, 0))      # stable sort — সমান হলে আগের ক্রমই থাকে
+    return top + rest
+
+
+def _gm_menu_view(uid, db, page=1):
+    order = _gm_menu_order(uid, db)
+    total_pages = max(1, (len(order) + GM_MENU_PAGE_SIZE - 1) // GM_MENU_PAGE_SIZE)
+    page = max(1, min(int(page), total_pages))
+    chunk = order[(page - 1) * GM_MENU_PAGE_SIZE: page * GM_MENU_PAGE_SIZE]
+    btns = []
+    for key in chunk:
+        meta = GMAIL_PLATFORMS[key]
+        pn = meta["product"]
+        btns.append(InlineBtn(f"{meta['emoji']} {meta['name']}{_ho_price_txt(pn, db)}",   # যেমন "🔵 Facebook [10৳]"
+                              style=_product_stock_style(pn, db),
+                              callback_data=f"gm_pick|{key}"))
+    inline = types.InlineKeyboardMarkup(row_width=2)
+    for i in range(0, len(btns), 2):
+        inline.row(*btns[i:i + 2])
+    if total_pages > 1:
+        nav = []
+        if page > 1:
+            nav.append(InlineBtn("⬅️ Prev", callback_data=f"gm_page|{page - 1}"))
+        nav.append(InlineBtn(f"{page}/{total_pages}", callback_data="gm_page|noop"))
+        if page < total_pages:
+            nav.append(InlineBtn("Next ➡️", callback_data=f"gm_page|{page + 1}"))
+        inline.row(*nav)
+    text = "📮 <b>Gmail API</b>\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\nকোন সার্ভিসের জন্য মেইল কিনবেন?"
+    return text, inline
+
+
 def _show_gmail_submenu(user_id, db=None):
     """📮 Gmail API বাটন চাপলে — সার্ভিস বাটনগুলো INLINE আকারে আসে (স্টক থাকলে 🟢, না থাকলে 🔴)।
+    প্রতি পেজে ২০টা; 📥 Any Other সবার আগে; তারপর বেশি বিক্রি হওয়া সার্ভিস উপরে।
     নিচের Reply Keyboard বদলায় না — ইউজার Product মেনুতেই থাকে।"""
     if db is None:
         db = load_db()
     user_id = str(user_id)
     _pending_product_cache.pop(user_id, None)
     _pending_product_origin.pop(user_id, None)
-    btns = []
-    for key, meta in GMAIL_PLATFORMS.items():
-        pn = meta["product"]
-        if pn not in db.get("products", {}):
-            continue
-        btns.append(InlineBtn(f"{meta['emoji']} {meta['name']}",
-                              style=_product_stock_style(pn, db),
-                              callback_data=f"gm_pick|{key}"))
-    inline = types.InlineKeyboardMarkup(row_width=2)
-    for i in range(0, len(btns), 2):
-        inline.row(*btns[i:i + 2])
-    bot.send_message(
-        user_id,
-        "📮 <b>Gmail API</b>\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\nকোন সার্ভিসের জন্য মেইল কিনবেন?",
-        parse_mode="HTML", reply_markup=inline)
+    text, inline = _gm_menu_view(user_id, db, 1)
+    bot.send_message(user_id, text, parse_mode="HTML", reply_markup=inline)
+
+
+@bot.callback_query_handler(func=lambda c: (c.data or "").startswith("gm_page|"))
+def cb_gmail_page(call):
+    try:
+        bot.answer_callback_query(call.id)
+    except Exception:
+        pass
+    uid = str(call.from_user.id)
+    arg = call.data.split("|", 1)[1]
+    if arg == "noop" or _gm_banned(uid):
+        return
+    try:
+        text, inline = _gm_menu_view(uid, load_db(), int(arg))
+        bot.edit_message_text(text, call.message.chat.id, call.message.message_id,
+                              parse_mode="HTML", reply_markup=inline)
+    except Exception as e:
+        logging.error(f"cb_gmail_page error: {e}")
 
 
 def _show_gmail_icloud_submenu(user_id, db=None):
@@ -10829,7 +10985,209 @@ def cb_gmail_pick(call):
 # ───────────────────────────────────────────────────────────────────────────
 HO_ITEMS = {"hotmail": (HOTMAIL_PROD, "📧 Hotmail"), "outlook": (OUTLOOK_PROD, "📨 Outlook"),
             "rhotmail": (RECOVERY_HOTMAIL_PROD, "🔐 Recovery added Hotmail"),
-            "routlook": (RECOVERY_OUTLOOK_PROD, "🔐 Recovery added Outlook")}
+            "routlook": (RECOVERY_OUTLOOK_PROD, "🔐 Recovery added Outlook"),
+            "hlogin": (HOTMAIL_LOGIN_PROD, "🔑 Hotmail can Login"),
+            "olegin": (OUTLOOK_LOGIN_PROD, "🔑 Outlook can Login")}
+
+
+# ───────────────────────────────────────────────────────────────────────────
+# 📧 FR OUTLOOK — Buy Mail মেনুর "Fr outlook" বাটনে ক্লিক করলে ৩টা INLINE বাটন (১ বাই ১):
+#   Fr Outlook | Fr Outlook[byom.de] | Fr Outlook[fviainboxes.com]
+#   প্রতিটা আলাদা প্রোডাক্ট (নিজস্ব দাম + লোকাল .xlsx স্টক) — ফ্লো Hotmail/Outlook এর মতোই।
+# ───────────────────────────────────────────────────────────────────────────
+FR_OUTLOOK_PARENT = "Fr outlook"                       # মূল প্রোডাক্ট (পুরনো স্টক/দাম অক্ষত)
+FR_OUTLOOK_BYOM   = "Fr outlook byom.de"
+FR_OUTLOOK_FVIA   = "Fr outlook fviainboxes.com"
+FR_ITEMS = {"fr": (FR_OUTLOOK_PARENT, "Fr Outlook"),
+            "frbyom": (FR_OUTLOOK_BYOM, "Fr Outlook[byom.de]"),
+            "frfvia": (FR_OUTLOOK_FVIA, "Fr Outlook[fviainboxes.com]")}
+FR_SUB_PRODUCTS = (FR_OUTLOOK_BYOM, FR_OUTLOOK_FVIA)   # শপ মেনুতে আলাদা বাটন হিসেবে দেখানো হয় না
+# Rename / On-Off প্যানেলে Hotmail&Outlook + Fr Outlook — দুই মেনুর সব inline বাটন একসাথে
+INLINE_ITEMS_ALL = {**HO_ITEMS, **FR_ITEMS}
+
+
+def _fr_price_txt(pn, db=None):
+    """Fr Outlook বাটনের দাম: " • 1৳" (অপ্রয়োজনীয় শূন্য বাদ — ১.৫০ → 1.5)। দাম না পেলে খালি।"""
+    try:
+        if db is None:
+            db = load_db()
+        val = round(float((db.get("products", {}) or {}).get(pn)), 2)
+        return " • " + (f"{val:.2f}".rstrip("0").rstrip(".") or "0") + "৳"
+    except Exception:
+        return ""
+
+
+def _show_fr_outlook_submenu(user_id, db=None):
+    if db is None:
+        db = load_db()
+    user_id = str(user_id)
+    _pending_product_cache.pop(user_id, None)
+    _pending_product_origin.pop(user_id, None)
+    inline = types.InlineKeyboardMarkup(row_width=1)
+    _hid = _ho_hidden(db)
+    for key, (pn, _dl) in FR_ITEMS.items():
+        if key in _hid:
+            continue                                            # 🔴 Off — ইউজার দেখবে না
+        label = _ho_label(key, db)
+        try:
+            st = _stock_style(_product_stock_total(pn, db))     # 🟢 স্টক থাকলে সবুজ / 🔴 আউট হলে লাল
+        except Exception:
+            st = "primary"
+        inline.row(InlineBtn(label + _fr_price_txt(pn, db), style=st, callback_data=f"fr_pick|{key}"))   # ১ বাই ১
+    if len(inline.keyboard) == 0:
+        bot.send_message(user_id, "⚠️ এই মুহূর্তে কোনো প্রোডাক্ট চালু নেই।")
+        return
+    bot.send_message(user_id, "📧 <b>Fr Outlook</b>\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\nকোনটা কিনবেন?",
+                     parse_mode="HTML", reply_markup=inline)
+
+
+@bot.callback_query_handler(func=lambda c: (c.data or "").startswith("fr_pick|"))
+def cb_fr_outlook_pick(call):
+    try:
+        bot.answer_callback_query(call.id)
+    except Exception:
+        pass
+    uid = str(call.from_user.id)
+    if _gm_banned(uid):
+        return
+    if not enforce_join_gate(uid, call):
+        return
+    _k = call.data.split("|", 1)[1]
+    pn = FR_ITEMS.get(_k, (None, None))[0]
+    if not pn or _k in _ho_hidden():
+        return
+
+    def _run():
+        try:
+            db = load_db()
+            _pending_product_cache[uid] = pn
+            show_product_detail_with_subnav(uid, pn, db)
+        except Exception as e:
+            logging.error(f"cb_fr_outlook_pick error: {e}\n{traceback.format_exc()}")
+    _EXECUTOR.submit(_run)
+
+
+def _ho_hidden(db=None):
+    """Off করা inline বাটনের key লিস্ট (db settings/ho_hidden)"""
+    if db is None:
+        db = load_db()
+    raw = (db.get("settings", {}) or {}).get("ho_hidden", [])
+    return set(k for k in raw if k in INLINE_ITEMS_ALL) if isinstance(raw, list) else set()
+
+
+def _ho_label(key, db=None):
+    """Admin এর দেওয়া কাস্টম নাম, না থাকলে ডিফল্ট নাম"""
+    if db is None:
+        db = load_db()
+    lab = ((db.get("settings", {}) or {}).get("ho_labels") or {})
+    if isinstance(lab, dict) and lab.get(key):
+        return str(lab[key])
+    return INLINE_ITEMS_ALL[key][1]
+
+
+_BN_DIGITS = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
+
+
+def _ho_price_txt(pn, db=None):
+    """বাটনের পাশে দাম: " [০.৮০৳]" (বাংলা অঙ্ক, ২ ঘর দশমিক)। দাম না পেলে খালি।"""
+    try:
+        if db is None:
+            db = load_db()
+        val = round(float((db.get("products", {}) or {}).get(pn)), 2)
+        return " [" + (f"{val:.2f}".rstrip("0").rstrip(".") or "0") + "৳]"
+    except Exception:
+        return ""
+
+
+def _ho_admin_view(chat_id, db=None):
+    """Admin: ৬টা inline বাটনের তালিকা — 🟢 On / 🔴 Off; ক্লিকে Rename/Toggle অপশন"""
+    if db is None:
+        db = load_db()
+    hidden = _ho_hidden(db)
+    mk = types.InlineKeyboardMarkup(row_width=1)
+    for key in INLINE_ITEMS_ALL:
+        dot = "🔴" if key in hidden else "🟢"
+        mk.add(InlineBtn(f"{dot} {_ho_label(key, db)}", style="primary", callback_data=f"hoadm|sel|{key}"))
+    mk.add(InlineBtn("🔙 Admin Panel", style="primary", callback_data="back_admin"))
+    bot.send_message(chat_id,
+        "📨 <b>Hotmail &amp; Outlook / Fr Outlook — বাটন Rename / On-Off</b>\n\n"
+        "🟢 = ইউজারের কাছে দেখাচ্ছে, 🔴 = বন্ধ (hidden)।\n"
+        "যেই বাটন নিয়ে কাজ করতে চান সেটাতে ক্লিক করুন 👇",
+        parse_mode="HTML", reply_markup=mk)
+
+
+def _ho_save(db, hidden=None, labels=None):
+    db.setdefault("settings", {})
+    if hidden is not None:
+        db["settings"]["ho_hidden"] = sorted(hidden)
+        update_db_path("/settings/ho_hidden", sorted(hidden))
+    if labels is not None:
+        db["settings"]["ho_labels"] = labels
+        update_db_path("/settings/ho_labels", labels)
+    _update_db_cache_in_place(db)
+
+
+def _ho_rename_step(message, key):
+    cid = str(message.chat.id)
+    if message.text == "❌ Cancel":
+        _ho_admin_view(cid); return
+    new = (message.text or "").strip()
+    if not new or len(new) > 40:
+        msg = bot.send_message(cid, "❌ নাম খালি রাখা যাবে না এবং ৪০ ক্যারেক্টারের কম হতে হবে।\nআবার চেষ্টা করুন:",
+                               reply_markup=get_cancel_button(cid))
+        bot.register_next_step_handler(msg, lambda m: _ho_rename_step(m, key)); return
+    db = load_db()
+    labels = dict((db.get("settings", {}) or {}).get("ho_labels") or {})
+    labels[key] = new
+    _ho_save(db, labels=labels)
+    bot.send_message(cid, f"✅ <b>নাম আপডেট হয়েছে:</b> {new}", parse_mode="HTML")
+    _ho_admin_view(cid, db)
+
+
+@bot.callback_query_handler(func=lambda c: (c.data or "").startswith("hoadm|"))
+def cb_ho_admin(call):
+    try:
+        bot.answer_callback_query(call.id)
+    except Exception:
+        pass
+    if str(call.from_user.id) != str(ADMIN_ID):
+        return
+    cid = str(call.from_user.id)
+    parts = call.data.split("|")
+    act = parts[1] if len(parts) > 1 else ""
+    key = parts[2] if len(parts) > 2 else ""
+    db = load_db()
+    if act == "list":
+        _ho_admin_view(cid, db); return
+    if key not in INLINE_ITEMS_ALL:
+        return
+    if act == "sel":
+        off = key in _ho_hidden(db)
+        mk = types.InlineKeyboardMarkup(row_width=1)
+        mk.add(InlineBtn("✏️ নাম বদলান (Rename)", style="success", callback_data=f"hoadm|ren|{key}"))
+        mk.add(InlineBtn("🟢 On করুন" if off else "🔴 Off করুন", style="primary", callback_data=f"hoadm|tog|{key}"))
+        if (db.get("settings", {}) or {}).get("ho_labels", {}).get(key):
+            mk.add(InlineBtn("♻️ ডিফল্ট নাম", style="primary", callback_data=f"hoadm|rst|{key}"))
+        mk.add(InlineBtn("🔙 Back", style="primary", callback_data="hoadm|list"))
+        bot.send_message(cid, f"📨 <b>{_ho_label(key, db)}</b>\nএখন: {'🔴 Off' if off else '🟢 On'}",
+                         parse_mode="HTML", reply_markup=mk)
+    elif act == "tog":
+        hidden = _ho_hidden(db)
+        if key in hidden:
+            hidden.discard(key)
+        else:
+            hidden.add(key)
+        _ho_save(db, hidden=hidden)
+        _ho_admin_view(cid, db)
+    elif act == "rst":
+        labels = dict((db.get("settings", {}) or {}).get("ho_labels") or {})
+        labels.pop(key, None)
+        _ho_save(db, labels=labels)
+        _ho_admin_view(cid, db)
+    elif act == "ren":
+        msg = bot.send_message(cid, f"✏️ <b>{_ho_label(key, db)}</b> এর নতুন নাম পাঠান (ইমোজি সহ চলবে):",
+                               parse_mode="HTML", reply_markup=get_cancel_button(cid))
+        bot.register_next_step_handler(msg, lambda m: _ho_rename_step(m, key))
 
 
 def _show_hotmail_outlook_submenu(user_id, db=None):
@@ -10840,14 +11198,27 @@ def _show_hotmail_outlook_submenu(user_id, db=None):
     user_id = str(user_id)
     _pending_product_cache.pop(user_id, None)
     _pending_product_origin.pop(user_id, None)
+    hidden = _ho_hidden(db)
     btns = {}
-    for key, (pn, label) in HO_ITEMS.items():
-        btns[key] = InlineBtn(label, style=_product_stock_style(pn, db),
+    for key, (pn, _dl) in HO_ITEMS.items():
+        if key in hidden:
+            continue                                  # 🔴 Off — ইউজার দেখবে না
+        # 🟢 স্টক থাকলে সবুজ, স্টক আউট (০) হলে 🔴 লাল — API স্টক আনা না গেলেও (নীল না হয়ে) লালই দেখাবে
+        try:
+            _st = _stock_style(_product_stock_total(pn, db))
+        except Exception:
+            _st = "primary"
+        btns[key] = InlineBtn(_ho_label(key, db) + _ho_price_txt(pn, db), style=_st,
                               callback_data=f"ho_pick|{key}")
     inline = types.InlineKeyboardMarkup(row_width=2)
-    inline.row(btns["hotmail"], btns["outlook"])     # উপরে Hotmail | Outlook
-    inline.row(btns["rhotmail"])                      # নিচে ১ বাই ১
-    inline.row(btns["routlook"])
+    # লেআউট: Hotmail|Outlook, Recovery ১ বাই ১ ×২, সবার নিচে can Login ২ বাই ২
+    for row_keys in (("hotmail", "outlook"), ("rhotmail",), ("routlook",), ("hlogin", "olegin")):
+        row = [btns[k] for k in row_keys if k in btns]
+        if row:
+            inline.row(*row)
+    if not btns:
+        bot.send_message(user_id, "⚠️ এই মুহূর্তে কোনো প্রোডাক্ট চালু নেই।")
+        return
     bot.send_message(
         user_id,
         "📨 <b>Hotmail &amp; Outlook</b>\n┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄\nকোন ধরনের মেইল কিনবেন?",
@@ -10869,6 +11240,8 @@ def cb_hotmail_outlook_pick(call):
     key = call.data.split("|", 1)[1]
     pn = HO_ITEMS.get(key, (None, None))[0]
     if not pn:
+        return
+    if key in _ho_hidden():
         return
 
     def _run():
@@ -15076,13 +15449,13 @@ def get_main_menu(uid):
     lang = get_user_lang(uid)
     L = LANG[lang]
     markup = types.ReplyKeyboardMarkup(row_width=2, resize_keyboard=True)
-    markup.add( KbBtn(L["shop"], role="shop"), KbBtn(L["buy_proxy"], role="buy_proxy"))
-    markup.add( KbBtn(L["balance"], role="balance"), KbBtn(L["deposit"], role="deposit"))
+    markup.add( MainKbBtn(L["shop"], role="shop"), MainKbBtn(L["buy_proxy"], role="buy_proxy"))
+    markup.add( MainKbBtn(L["balance"], role="balance"), MainKbBtn(L["deposit"], role="deposit"))
     # 🔍 Proxy checker এখন মেইন মেনুতে (আগে এখানে 2FA বাটন ছিল) — 2FA এখন শুধু /2fa_key কমান্ড
-    markup.add( KbBtn(kb_label("proxy_checker"), role="proxy_checker"), KbBtn("💻 Code</>", role="code"))
-    markup.add( KbBtn(L["support"], role="support"), KbBtn(L["other"], role="other"))
+    markup.add( MainKbBtn(kb_label("proxy_checker"), role="proxy_checker"), MainKbBtn("💻 Code</>", role="code"))
+    markup.add( MainKbBtn(L["support"], role="support"), MainKbBtn(L["other"], role="other"))
     if is_admin(uid):
-        markup.add( KbBtn(L["admin"], role="admin"))
+        markup.add( MainKbBtn(L["admin"], role="admin"))
     return markup
 
 def get_other_menu(uid):
@@ -21581,19 +21954,29 @@ def _handle_realproxy_callback_worker(call):
             return
 
         if data == "rp_menu_price":
-            packages = realproxy_get_visible_packages()
-            if not packages:
+            # 💲 Price বাটন → Golden / Silver / Turbo — সব প্যাকেজের প্রাইস একসাথে এক মেসেজে
+            # (admin-সেট USD price; Admin Panel থেকে বদলালে এখানেও সাথে সাথে বদলায়)
+            _show_keys = None
+            try:
+                _vis = realproxy_get_visible_packages() or []
+                _show_keys = {k for k in (_rp_static_price_key(p_.get("package_name", "")) for p_ in _vis) if k}
+            except Exception:
+                _show_keys = None
+            blocks = []
+            for _key, _entries in REALPROXY_STATIC_PRICES.items():
+                if _show_keys and _key not in _show_keys:
+                    continue                                   # admin যে প্যাকেজ hide করেছে সেটা বাদ
+                _lines = [f"{lbl}: {usd:g} $" for lbl, usd in _entries]
+                blocks.append(f"<b>{_key.title()} Package:</b>\n" + "\n".join(_lines))
+            if not blocks:
                 _rp_show(call, state, "❌ কোনো প্যাকেজ পাওয়া যায়নি।" if lang == "bn" else "❌ No packages found.", None)
                 return
-            markup = types.InlineKeyboardMarkup(row_width=1)
-            for pkg in packages:
-                markup.add(InlineBtn(f"📦 {pkg.get('package_name','?')}", callback_data=f"rp_price_pkg_{pkg.get('id')}"))
+            markup = types.InlineKeyboardMarkup(row_width=2)
             markup.row(
                 InlineBtn(_rp_back_label(lang), style=_ik("inline_proxy_back"), callback_data="rp_back_to_realproxy_root"),
                 InlineBtn(_rp_cancel_label(lang), style="danger", callback_data="rp_cancel"),
             )
-            title = "💲 <b>Price</b>\n\nকোন প্যাকেজের প্রাইস দেখতে চান? 👇" if lang == "bn" else "💲 <b>Price</b>\n\nWhich package's price do you want to see? 👇"
-            _rp_show(call, state, title, markup)
+            _rp_show(call, state, "\n\n".join(blocks), markup)
             return
 
         if data.startswith("rp_price_pkg_"):
@@ -23794,6 +24177,9 @@ def _text_message_worker(message):
     # ── Product3Bulk — placeholder বাটন (ফিচার পরে যোগ হবে) ──
     elif text == get_product3bulk_btn_label(db):
         show_product3bulk_item_select(user_id, db); return
+    # ── 📧 Fr outlook বাটন → ভিতরে ৩টা inline বাটন (১ বাই ১) ──
+    elif text == FR_OUTLOOK_PARENT and text in db["products"]:
+        _show_fr_outlook_submenu(user_id, db); return
     elif text in db["products"]:
         show_product_detail_with_subnav(user_id, text, db); return
     elif text in (L["single_buy"], LANG["en"]["single_buy"], LANG["bn"].get("single_buy", "")):
@@ -23896,9 +24282,9 @@ def _shop_raw_item_keys(db=None):
         db = load_db()
     _hidden_sub = {EDU_MAIL_SUB_24H, EDU_MAIL_SUB_72H, EDU_MAIL_SUB_24HR, EDU_MAIL_PARENT}
     db_product_keys = set(db["products"].keys())
-    products = [p for p in db["products"].keys() if p not in _hidden_sub and not _is_edu_mail_virtual_product(p) and not _is_vpn_category_product(p) and not _is_product1_sub_product(p) and not _is_product2_sub_product(p) and not _is_product3bulk_sub_product(p) and not _is_proxy_provider_product(p) and not _gm_is_product(p)]
+    products = [p for p in db["products"].keys() if p not in _hidden_sub and not _is_edu_mail_virtual_product(p) and not _is_vpn_category_product(p) and not _is_product1_sub_product(p) and not _is_product2_sub_product(p) and not _is_product3bulk_sub_product(p) and not _is_proxy_provider_product(p) and not _gm_is_product(p) and p not in FR_SUB_PRODUCTS]
     # 📨 Hotmail ও Outlook আলাদা বাটন না — একটা "Hotmail & Outlook" বাটন (প্রথমটার জায়গায়)
-    _ho_all = (HOTMAIL_PROD, OUTLOOK_PROD, RECOVERY_HOTMAIL_PROD, RECOVERY_OUTLOOK_PROD)
+    _ho_all = (HOTMAIL_PROD, OUTLOOK_PROD, RECOVERY_HOTMAIL_PROD, RECOVERY_OUTLOOK_PROD, HOTMAIL_LOGIN_PROD, OUTLOOK_LOGIN_PROD)
     _ho_present = [p for p in products if p in _ho_all]
     if not _ho_present:
         _ho_present = [HOTMAIL_PROD]; products = list(products) + [HOTMAIL_PROD]   # কোনোটা DB তে না থাকলেও বাটন থাকবে
@@ -24255,6 +24641,21 @@ def _edu_mail_item_vname(cat_short, item_no, db=None):
         pass
     return None
 
+def _edu_price_txt(vname, db=None):
+    """Edu Mail item বাটনের নামের পাশে admin-সেট দাম: "gmx.com[1.5৳]"।
+    সোর্স কানেক্ট না থাকলে বা দাম সেট না থাকলে (০) কিছু দেখায় না।"""
+    try:
+        if not vname:
+            return ""
+        if db is None:
+            db = load_db()
+        val = round(float((db.get("products", {}) or {}).get(vname)), 2)
+        if val <= 0:
+            return ""
+        return "[" + f"{val:.2f}".rstrip("0").rstrip(".") + "৳]"
+    except Exception:
+        return ""
+
 def _edu_mail_generic_page_view(cat_short, page=1, db=None, user_id=None):
     """
     একটা Edu Mail ক্যাটাগরির item বাটনগুলো পেজ-আকারে দেখায় (৫টা পাশাপাশি, প্রতি
@@ -24283,7 +24684,7 @@ def _edu_mail_generic_page_view(cat_short, page=1, db=None, user_id=None):
     markup = types.InlineKeyboardMarkup(row_width=EDU_MAIL_ITEM_ROW_WIDTH)
     if page_items:
         markup.add(*[
-            InlineBtn(get_edu_mail_item_name(cat_short, n, db),
+            InlineBtn(get_edu_mail_item_name(cat_short, n, db) + _edu_price_txt(_edu_vnames.get(n), db),
                       style=_edu_st.get(_edu_vnames.get(n), "danger"),
                       callback_data=f"edumail_{cat_short}_item_{n}")
             for n in page_items
@@ -29650,6 +30051,9 @@ def show_admin_panel(user_id):
         InlineBtn("🔛 Buy Mail বাটন On/Off", style="primary", callback_data="admin_shop_onoff")
     )
     markup.add(
+        InlineBtn("📨 Hotmail&Outlook / Fr Outlook বাটন Rename/On-Off", style="primary", callback_data="hoadm|list")
+    )
+    markup.add(
         InlineBtn("🎥 Deposit Tutorial Link", style="primary", callback_data="admin_deposit_tutorial")
     )
     markup.add(
@@ -33617,8 +34021,10 @@ def _callback_worker_impl(call):
         # (Edu Mail / Product1 / Product2 / Product3Bulk এর নিজস্ব Manager এ আলাদা 💰 Price বাটন আছে)
         _sd_keys = _shop_default_item_keys(db)
         products = [k for k in _sd_keys if k in db.get("products", {})]
+        if FR_OUTLOOK_PARENT in _sd_keys:
+            products += [k for k in FR_SUB_PRODUCTS if k in db.get("products", {}) and k not in products]
         if HOTMAIL_OUTLOOK_ORDER_KEY in _sd_keys:
-            products += [k for k in (HOTMAIL_PROD, OUTLOOK_PROD, RECOVERY_HOTMAIL_PROD, RECOVERY_OUTLOOK_PROD) if k in db.get("products", {}) and k not in products]
+            products += [k for k in (HOTMAIL_PROD, OUTLOOK_PROD, RECOVERY_HOTMAIL_PROD, RECOVERY_OUTLOOK_PROD, HOTMAIL_LOGIN_PROD, OUTLOOK_LOGIN_PROD) if k in db.get("products", {}) and k not in products]
         if not products and GMAIL_PARENT not in _shop_default_item_keys(db):
             bot.answer_callback_query(call.id, "❌ No products!", show_alert=True); return
         markup = types.InlineKeyboardMarkup(row_width=1)
@@ -38097,6 +38503,56 @@ def auto_backup_worker():
 
 
 # ═══════════════════════════════════════════════════════════
+# 📤 AUTO MYSQL FULL EXPORT — প্রতি 12 ঘণ্টায় Admin কে (Admin Panel → "📤 MySQL Export (All Data)"
+#    বাটনে ক্লিক করলে যে .json ফাইল আসে, ঠিক সেই ফাইলটাই) নিজে থেকে পাঠায়।
+#    আগের "balance CSV" ব্যাকআপ (প্রতি 5 ঘণ্টা) আলাদাভাবে আগের মতোই চলবে।
+# ═══════════════════════════════════════════════════════════
+AUTO_MYSQL_EXPORT_INTERVAL = 12 * 60 * 60   # 12 ঘণ্টা
+
+def send_auto_mysql_export():
+    try:
+        all_data = _fb_ref("/").get()
+        if not all_data:
+            logging.warning("send_auto_mysql_export: MySQL এ কোনো data পাওয়া যায়নি, স্কিপ।")
+            return
+        import json as _json_mod
+        from io import BytesIO as _BytesIO
+        raw = _json_mod.dumps(all_data, ensure_ascii=False, indent=2).encode("utf-8")
+        stamp = get_now().replace('/', '-').replace(' ', '_').replace(':', '-')
+        fname = f"firebase_export_{stamp}.json"
+        note = ""
+        if len(raw) > 45 * 1024 * 1024:          # Telegram এর ৫০MB সীমার আগেই zip করে নাও
+            import gzip as _gzip
+            raw = _gzip.compress(raw)
+            fname += ".gz"
+            note = "\n🗜️ ফাইল বড় হওয়ায় .gz করা হয়েছে (unzip করলে .json পাবেন)।"
+        f = _BytesIO(raw)
+        f.name = fname
+        bot.send_document(ADMIN_ID, f,
+            caption=f"📤 <b>Auto MySQL Full Export (প্রতি 12 ঘণ্টা)</b>\n📅 {get_now()}\n\n✅ সব data এক্সপোর্ট হয়েছে।{note}",
+            parse_mode="HTML")
+    except Exception as e:
+        logging.error(f"send_auto_mysql_export error: {e}", exc_info=True)
+        try:
+            bot.send_message(ADMIN_ID,
+                f"🚨 <b>Auto MySQL Export Failed!</b>\n\n<code>{str(e)[:300]}</code>",
+                parse_mode="HTML")
+        except Exception:
+            pass
+
+
+def auto_mysql_export_worker():
+    """Background thread — বট চালুর ২ মিনিট পর একবার, তারপর প্রতি 12 ঘণ্টায় MySQL full export পাঠায়।"""
+    _time_module.sleep(120)
+    while True:
+        try:
+            send_auto_mysql_export()
+        except Exception as e:
+            logging.error(f"auto_mysql_export_worker error: {e}", exc_info=True)
+        _time_module.sleep(AUTO_MYSQL_EXPORT_INTERVAL)
+
+
+# ═══════════════════════════════════════════════════════════
 # 🏷️ ADMIN: PRODUCT FEATURES EDIT
 # ═══════════════════════════════════════════════════════════
 
@@ -41163,6 +41619,10 @@ def auto_init_sub_products():
             OUTLOOK_PROD:      30,   # ডিফল্ট price — admin পরে change করতে পারবে
             RECOVERY_HOTMAIL_PROD: 30,  # ডিফল্ট price — admin পরে change করতে পারবে
             RECOVERY_OUTLOOK_PROD: 30,  # ডিফল্ট price — admin পরে change করতে পারবে
+            FR_OUTLOOK_BYOM:    10,     # ডিফল্ট price (Fr outlook এর মতো) — admin পরে change করতে পারবে
+            FR_OUTLOOK_FVIA:    10,     # ডিফল্ট price (Fr outlook এর মতো) — admin পরে change করতে পারবে
+            HOTMAIL_LOGIN_PROD: 30,     # ডিফল্ট price — admin পরে change করতে পারবে
+            OUTLOOK_LOGIN_PROD: 30,     # ডিফল্ট price — admin পরে change করতে পারবে
         }
         for api_prod, default_price in EDU_MAIL_DEFAULT_PRICES.items():
             if api_prod not in db["products"]:
@@ -41177,7 +41637,7 @@ def auto_init_sub_products():
                     print(f"✅ Fixed zero price for API product: {api_prod} = {default_price} BDT")
 
         # Hotmail ও Outlook — API product, DB তে না থাকলে add করো
-        for _api_p in [HOTMAIL_PROD, OUTLOOK_PROD, RECOVERY_HOTMAIL_PROD, RECOVERY_OUTLOOK_PROD, EDU_MAIL_SUB_24HR]:
+        for _api_p in [HOTMAIL_PROD, OUTLOOK_PROD, RECOVERY_HOTMAIL_PROD, RECOVERY_OUTLOOK_PROD, HOTMAIL_LOGIN_PROD, OUTLOOK_LOGIN_PROD, EDU_MAIL_SUB_24HR]:
             if _api_p not in db["products"]:
                 _def_price = EDU_MAIL_DEFAULT_PRICES.get(_api_p, 30)
                 db["products"][_api_p] = _def_price
@@ -41291,6 +41751,17 @@ def auto_init_sub_products():
                     print(f"✅ Gmail product initialized (v8): {_gp}")
             db.setdefault("settings", {})["gmail_products_init_v8"] = True
             update_db_path("/settings/gmail_products_init_v8", True)
+            changed = True
+
+        # ── 📮 Gmail API — Apple/Steam/Talkatone/AWS/Audible/Any Other (v9; একবারই; admin ডিলিট করলে ফিরবে না) ──
+        if not (db.get("settings", {}) or {}).get("gmail_products_init_v9"):
+            for _gk in GMAIL_NEW_PLATFORM_KEYS_V9:
+                _gp = GMAIL_PLATFORMS[_gk]["product"]
+                if _gp not in db["products"]:
+                    db["products"][_gp] = 0
+                    print(f"✅ Gmail product initialized (v9): {_gp}")
+            db.setdefault("settings", {})["gmail_products_init_v9"] = True
+            update_db_path("/settings/gmail_products_init_v9", True)
             changed = True
 
         if changed:
@@ -41959,6 +42430,11 @@ if __name__ == "__main__":
     backup_thread = threading.Thread(target=auto_backup_worker, daemon=True)
     backup_thread.start()
     print("✅ Auto Backup worker started (প্রতি 5 ঘণ্টায় admin কে backup export CSV)")
+
+    # 📤 Auto MySQL Full Export worker — প্রতি 12 ঘণ্টায় Admin কে "MySQL Export (All Data)" এর .json ফাইল পাঠায়
+    mysql_export_thread = threading.Thread(target=auto_mysql_export_worker, daemon=True)
+    mysql_export_thread.start()
+    print("✅ Auto MySQL Export worker started (প্রতি 12 ঘণ্টায় admin কে full export .json)")
 
     # 🧹 Data Retention worker — প্রতি ঘণ্টায় ১০ দিনের পুরনো order/deposit/verified_trxids ডিলেট করে
     retention_thread = threading.Thread(target=data_retention_worker, daemon=True)
