@@ -299,6 +299,18 @@ _KB_FANCY_BACK = {}          # {𝐁𝐨𝐥𝐝 লেখা: আসল সা�
 def _fancy_bold(text):
     return str(text).translate(_BOLD_TBL)
 
+# 𝐁𝐨𝐥𝐝 → সাধারণ (উল্টো টেবিল)। dict-এর উপর নির্ভর করে না, তাই রিস্টার্ট/প্রিমিয়াম-emoji
+# আইকন কেটে ফেললেও (যেমন "🛍️ 𝐁𝐮𝐲 𝐌𝐚𝐢𝐥" → "𝐁𝐮𝐲 𝐌𝐚𝐢𝐥") সবসময় কাজ করে।
+_UNBOLD_TBL = {v: k for k, v in _BOLD_TBL.items()}
+
+def _unfancy(text):
+    if not isinstance(text, str):
+        return text
+    try:
+        return text.translate(_UNBOLD_TBL)
+    except Exception:
+        return text
+
 def MainKbBtn(text, role=None, **kwargs):
     """মেইন মেনুর বাটন — লেখাটা Mathematical Bold ফন্টে দেখায়।"""
     btn = KbBtn(text, role=role, **kwargs)
@@ -6731,8 +6743,8 @@ def _process_new_updates_unfancy(updates):
     try:
         for _u in updates:
             _m = getattr(_u, "message", None)
-            if _m is not None and getattr(_m, "text", None) in _KB_FANCY_BACK:
-                _m.text = _KB_FANCY_BACK[_m.text]
+            if _m is not None and getattr(_m, "text", None):
+                _m.text = _unfancy(_KB_FANCY_BACK.get(_m.text, _m.text))
     except Exception:
         pass
     return _orig_process_new_updates(updates)
@@ -7536,6 +7548,10 @@ def _pe_pnm(messages, *a, **k):
                 o = _PE_BTN_TEXT.get(t)
                 if o:
                     m.text = o
+        for m in messages:                      # 𝐁𝐨𝐥𝐝 মেইন মেনু বাটন → আসল সাধারণ লেখা (সবশেষে)
+            t = getattr(m, "text", None)
+            if t and t[0] != "/":
+                m.text = _unfancy(_KB_FANCY_BACK.get(t, t))
     except Exception:
         pass
     return _pe_orig_pnm(messages, *a, **k)
